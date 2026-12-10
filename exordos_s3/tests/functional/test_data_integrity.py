@@ -41,10 +41,12 @@ class TestBucketUpdatePreservesData:
         )
         bucket_uuid = bucket["uuid"]
 
-        # Upload data
+        # HEAD can succeed before the dataplane accepts writes to a new bucket.
         client = s3_probe_client
         content = b"survive-the-update"
-        s3_conftest.upload_test_object(client, bucket_name, "precious", content)
+        s3_conftest.wait_until_allowed(
+            lambda: client.put_object(Bucket=bucket_name, Key="precious", Body=content)
+        )
 
         # Update bucket: toggle public
         collection = f"{s3_conftest.S3_INSTANCES}{s3_instance_uuid}/buckets/"
