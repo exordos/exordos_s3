@@ -98,9 +98,10 @@ class TestBucketCRUD:
         )
         assert bucket["object_lock_enabled"] is True
 
-        # Verify object lock config via S3 API
-        client = s3_probe_client
-        lock = client.get_object_lock_configuration(Bucket=bucket_name)
+        # The dataplane applies the lock configuration after creating the bucket.
+        lock = s3_conftest.wait_until_allowed(
+            lambda: s3_probe_client.get_object_lock_configuration(Bucket=bucket_name)
+        )
         config = lock.get("ObjectLockConfiguration", {})
         assert config.get("ObjectLockEnabled") == "Enabled"
 
