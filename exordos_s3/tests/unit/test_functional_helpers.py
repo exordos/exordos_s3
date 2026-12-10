@@ -15,14 +15,14 @@
 #    under the License.
 from unittest import mock
 
-from botocore.exceptions import ClientError
+from botocore import exceptions
 import pytest
 
 from exordos_s3.tests.functional import conftest as helpers
 
 
 def error(code):
-    return ClientError({"Error": {"Code": code}}, "PutObject")
+    return exceptions.ClientError({"Error": {"Code": code}}, "PutObject")
 
 
 def test_upload_retries_transient_missing_bucket():
@@ -40,7 +40,7 @@ def test_upload_retries_transient_missing_bucket():
 def test_upload_propagates_other_errors(code):
     client = mock.Mock()
     client.put_object.side_effect = error(code)
-    with pytest.raises(ClientError) as exc:
+    with pytest.raises(exceptions.ClientError) as exc:
         helpers.upload_test_object(client, "bucket", "key", b"payload")
     assert exc.value.response["Error"]["Code"] == code
     client.put_object.assert_called_once()
@@ -50,7 +50,7 @@ def test_upload_missing_bucket_retry_is_bounded():
     client = mock.Mock()
     client.put_object.side_effect = error("NoSuchBucket")
     with mock.patch.object(helpers.time, "monotonic", side_effect=[0, 1000]):
-        with pytest.raises(ClientError) as exc:
+        with pytest.raises(exceptions.ClientError) as exc:
             helpers.upload_test_object(client, "bucket", "key", b"payload")
     assert exc.value.response["Error"]["Code"] == "NoSuchBucket"
     client.put_object.assert_called_once()

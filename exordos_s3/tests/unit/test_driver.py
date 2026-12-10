@@ -17,8 +17,8 @@
 import json
 import logging
 import typing as tp
-import uuid
 from unittest import mock
+import uuid
 
 import pytest
 import requests

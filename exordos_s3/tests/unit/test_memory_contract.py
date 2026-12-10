@@ -13,7 +13,7 @@
 #    under the License.
 
 import configparser
-from pathlib import Path
+import pathlib
 
 import pytest
 
@@ -22,7 +22,7 @@ def _service() -> configparser.SectionProxy:
     unit = configparser.ConfigParser(interpolation=None)
     unit.optionxform = str
     unit.read(
-        Path(__file__).resolve().parents[3]
+        pathlib.Path(__file__).resolve().parents[3]
         / "etc/systemd/exordos-metapaas-rustfs.service"
     )
     return unit["Service"]

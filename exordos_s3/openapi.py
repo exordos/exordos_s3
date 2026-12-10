@@ -27,7 +27,7 @@ from restalchemy.openapi import engines
 from restalchemy.openapi import structures
 import webob
 
-from exordos_s3.controlplane.api.routes import S3Route
+from exordos_s3.controlplane.api import routes as api_routes
 
 OPENAPI_VERSION = "3.0.3"
 
@@ -36,7 +36,7 @@ class _TypesRoute(routes.Route):
     __controller__ = controllers.RoutesListController
     __allow_methods__ = [routes.FILTER]
 
-    s3 = routes.route(S3Route)
+    s3 = routes.route(api_routes.S3Route)
 
 
 class _VersionRoute(routes.Route):

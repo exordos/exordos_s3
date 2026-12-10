@@ -14,26 +14,25 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
-from contextlib import nullcontext
+import contextlib
 import copy
 import json
-from types import SimpleNamespace
+import types
 from unittest import mock
-from urllib.parse import parse_qs
-from urllib.parse import urlsplit
+from urllib import parse
 import uuid
 from xml.etree import ElementTree as ET
 
-from minio.error import S3Error
-from minio.helpers import md5sum_hash
+from minio import error
+from minio import helpers
 import pytest
 
 from exordos_s3.controlplane.dm import models
 from exordos_s3.controlplane.paas.dm import models as node_models
-from exordos_s3.controlplane.paas.services.builder import S3InstanceBuilder
+from exordos_s3.controlplane.paas.services import builder
 from exordos_s3.dataplane import driver
 from exordos_s3.dataplane import replication as r
-from exordos_s3.tests.unit.test_models import _instance
+from exordos_s3.tests.unit import test_models
 
 
 def target(**overrides):
@@ -84,14 +83,16 @@ class FakeRustFS:
         self.client = self
 
     def _admin_request(self, method, path, json_data=None):
-        url = urlsplit(path)
-        query = parse_qs(url.query)
+        url = parse.urlsplit(path)
+        query = parse.parse_qs(url.query)
         bucket = query["bucket"][0]
         targets = self.targets.setdefault(bucket, {})
         if method == "GET":
             if self.fail_read:
                 raise RuntimeError("unavailable private-secret")
-            return SimpleNamespace(json=lambda: copy.deepcopy(list(targets.values())))
+            return types.SimpleNamespace(
+                json=lambda: copy.deepcopy(list(targets.values()))
+            )
         self.writes.append((method, url.path, bucket))
         if method == "PUT":
             data = copy.deepcopy(json_data)
@@ -103,9 +104,9 @@ class FakeRustFS:
             data["credentials"]["session_token"] = "<redacted>"
             data["credentials"].pop("sessionToken")
             targets[arn] = data
-            return SimpleNamespace(json=lambda: arn)
+            return types.SimpleNamespace(json=lambda: arn)
         del targets[query["arn"][0]]
-        return SimpleNamespace()
+        return types.SimpleNamespace()
 
     def _execute(self, method, bucket, query_params, body=None, headers=None):
         assert query_params == {"replication": ""}
@@ -113,13 +114,13 @@ class FakeRustFS:
             if self.fail_read:
                 raise RuntimeError("unavailable")
             if bucket not in self.configs:
-                raise S3Error(
+                raise error.S3Error(
                     None, "ReplicationConfigurationNotFoundError", "absent", "/", "", ""
                 )
-            return SimpleNamespace(data=self.configs[bucket])
+            return types.SimpleNamespace(data=self.configs[bucket])
         self.writes.append((method, "replication", bucket))
         if method == "PUT":
-            assert headers["Content-MD5"] == md5sum_hash(body)
+            assert headers["Content-MD5"] == helpers.md5sum_hash(body)
             if self.fail_put:
                 raise RuntimeError("remote rejected private-secret")
             self.configs[bucket] = body
@@ -313,7 +314,7 @@ def test_all_delete_flags_and_filters_survive_xml_roundtrip():
 
 
 def bucket_target(**changes):
-    instance = _instance()
+    instance = test_models._instance()
     bucket = models.S3Bucket(
         instance=instance,
         name="source-bucket",
@@ -416,7 +417,7 @@ def test_cannot_suspend_versioning_or_delete_referenced_target():
     model = bucket_target()
     model.bucket.versioning_enabled = False
     engine = mock.Mock()
-    engine.session_manager.return_value = nullcontext(mock.Mock())
+    engine.session_manager.return_value = contextlib.nullcontext(mock.Mock())
     with (
         mock.patch.object(models.S3Bucket, "_get_engine", return_value=engine),
         mock.patch.object(
@@ -448,8 +449,8 @@ def test_controlplane_payload_and_agent_metadata_do_not_report_secrets():
             models.S3ReplicationTarget, "get_rules", return_value=[config]
         ),
     ):
-        desired, secrets = S3InstanceBuilder.__new__(
-            S3InstanceBuilder
+        desired, secrets = builder.S3InstanceBuilder.__new__(
+            builder.S3InstanceBuilder
         )._get_replication(model.bucket.instance)
     assert "secret" not in json.dumps(desired)
     assert secrets[str(model.uuid)]["secret_key"] == "secret"

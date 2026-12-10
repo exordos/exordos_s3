@@ -7,7 +7,7 @@ this test on a shared or production node. No credentials leave the guest.
 
 import io
 import os
-from pathlib import Path
+import pathlib
 import signal
 import socket
 import subprocess
@@ -15,10 +15,9 @@ import sys
 import time
 import uuid
 
-from minio import Minio
+import minio
 import pytest
 import urllib3
-
 
 UNIT = "exordos-metapaas-rustfs.service"
 ESSENTIAL_UNITS = (
@@ -72,16 +71,18 @@ def test_oom_is_contained_and_objects_survive():
     )
     pid = int(state["MainPID"])
     assert pid > 0
-    cgroup = Path("/sys/fs/cgroup") / state["ControlGroup"].lstrip("/")
+    cgroup = pathlib.Path("/sys/fs/cgroup") / state["ControlGroup"].lstrip("/")
     assert (cgroup / "memory.events").is_file(), "requires cgroup v2"
-    ram = int(Path("/proc/meminfo").read_text().splitlines()[0].split()[1]) * 1024
+    ram = (
+        int(pathlib.Path("/proc/meminfo").read_text().splitlines()[0].split()[1]) * 1024
+    )
     page = os.sysconf("SC_PAGE_SIZE")
     for property_name, percent in (("MemoryHigh", 55), ("MemoryMax", 60)):
         assert state[property_name] != "infinity", f"{property_name} is unbounded"
         assert abs(int(state[property_name]) - ram * percent // 100) <= page
     assert state["OOMPolicy"] == "kill"
     assert (cgroup / "memory.oom.group").read_text().strip() == "1"
-    assert int(Path(f"/proc/{pid}/oom_score_adj").read_text()) >= 0
+    assert int(pathlib.Path(f"/proc/{pid}/oom_score_adj").read_text()) >= 0
     # Base images can socket-activate sshd. Establish a connection before
     # recording its PID so a normal activation is not mistaken for a restart.
     with socket.create_connection(("127.0.0.1", 22), timeout=2):
@@ -94,10 +95,12 @@ def test_oom_is_contained_and_objects_survive():
 
     env = dict(
         line.split("=", 1)
-        for line in Path("/etc/exordos_metapaas/rustfs.env").read_text().splitlines()
+        for line in pathlib.Path("/etc/exordos_metapaas/rustfs.env")
+        .read_text()
+        .splitlines()
         if line and not line.startswith("#")
     )
-    client = Minio(
+    client = minio.Minio(
         "127.0.0.1:9000",
         access_key=env["RUSTFS_ACCESS_KEY"],
         secret_key=env["RUSTFS_SECRET_KEY"],

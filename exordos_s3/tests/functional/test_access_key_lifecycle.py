@@ -17,7 +17,6 @@
 
 import uuid
 
-
 import exordos_s3.tests.functional.conftest as s3_conftest
 
 

@@ -27,7 +27,7 @@ import urllib.parse
 from gcl_sdk.agents.universal import constants as c
 from gcl_sdk.agents.universal.drivers import meta
 from gcl_sdk.infra import constants as pc
-from minio import Minio
+import minio
 from minio import credentials as minio_creds
 from minio import error as minio_error
 from minio import objectlockconfig as minio_olc
@@ -122,7 +122,7 @@ class AdminClient(singletons.InheritSingleton):
 
     def __init__(self):
         self._load_config()
-        self._client = Minio(
+        self._client = minio.Minio(
             self._endpoint,
             access_key=self._root_user,
             secret_key=self._root_password,
@@ -149,7 +149,7 @@ class AdminClient(singletons.InheritSingleton):
         self._endpoint = env.get("RUSTFS_ADDRESS", "127.0.0.1:9000")
 
     @property
-    def client(self) -> Minio:
+    def client(self) -> minio.Minio:
         return self._client
 
     # -- Admin HTTP API helpers --

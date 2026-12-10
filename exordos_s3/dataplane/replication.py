@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import copy
 import logging
-from urllib.parse import urlencode
-from urllib.parse import urlsplit
+from urllib import parse
 from xml.etree import ElementTree as ET
 
-from gcl_sdk.agents.universal.storage.common import JsonFileStorageSingleton
-from minio.error import S3Error
-from minio.helpers import md5sum_hash
+from gcl_sdk.agents.universal.storage import common
+from minio import error as minio_error
+from minio import helpers
+
+JsonFileStorageSingleton = common.JsonFileStorageSingleton
 
 LOG = logging.getLogger(__name__)
 NAMESPACE = "http://s3.amazonaws.com/doc/2006-03-01/"
@@ -90,7 +91,7 @@ def canonical_xml(node):
 
 
 def target_payload(target, credentials, bucket, arn=""):
-    url = urlsplit(target["endpoint"])
+    url = parse.urlsplit(target["endpoint"])
     return {
         "sourcebucket": bucket,
         "endpoint": url.netloc,
@@ -116,7 +117,7 @@ def target_payload(target, credentials, bucket, arn=""):
 
 
 def target_matches(actual, target):
-    url = urlsplit(target["endpoint"])
+    url = parse.urlsplit(target["endpoint"])
     return all(
         (
             actual.get("endpoint") == url.netloc,
@@ -155,7 +156,7 @@ class ReplicationManager:
 
     def _targets(self, bucket):
         response = self.client._admin_request(
-            "GET", "/list-remote-targets?" + urlencode({"bucket": bucket})
+            "GET", "/list-remote-targets?" + parse.urlencode({"bucket": bucket})
         )
         return {target["arn"]: target for target in response.json()}
 
@@ -170,7 +171,7 @@ class ReplicationManager:
                 if not node.tag.startswith("{"):
                     node.tag = f"{{{NAMESPACE}}}{node.tag}"
             return config
-        except S3Error as error:
+        except minio_error.S3Error as error:
             if error.code != "ReplicationConfigurationNotFoundError":
                 raise
             return ET.Element(f"{{{NAMESPACE}}}ReplicationConfiguration")
@@ -214,7 +215,7 @@ class ReplicationManager:
                 body=data,
                 headers={
                     "Content-Type": "application/xml",
-                    "Content-MD5": md5sum_hash(data),
+                    "Content-MD5": helpers.md5sum_hash(data),
                 },
             )
         else:
@@ -235,7 +236,7 @@ class ReplicationManager:
             matches = [
                 remote
                 for remote in actual.values()
-                if remote.get("endpoint") == urlsplit(target["endpoint"]).netloc
+                if remote.get("endpoint") == parse.urlsplit(target["endpoint"]).netloc
             ]
             if matches:
                 remote = matches[0]
@@ -264,7 +265,7 @@ class ReplicationManager:
                 self.journal.persist()
                 response = self.client._admin_request(
                     "PUT",
-                    "/set-remote-target?" + urlencode({"bucket": bucket}),
+                    "/set-remote-target?" + parse.urlencode({"bucket": bucket}),
                     json_data=target_payload(target, credentials, bucket),
                 )
                 binding = {
@@ -297,7 +298,7 @@ class ReplicationManager:
             }
             self.client._admin_request(
                 "PUT",
-                "/set-remote-target?" + urlencode(query),
+                "/set-remote-target?" + parse.urlencode(query),
                 json_data=target_payload(target, credentials, bucket, binding["arn"]),
             )
             binding["revision"] = target["credential_revision"]
@@ -358,7 +359,7 @@ class ReplicationManager:
                             self.client._admin_request(
                                 "DELETE",
                                 "/remove-remote-target?"
-                                + urlencode({"bucket": bucket, "arn": arn}),
+                                + parse.urlencode({"bucket": bucket, "arn": arn}),
                             )
                         del self.bindings[key]
                     self.journal.persist()

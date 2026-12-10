@@ -17,7 +17,7 @@
 """Write the OpenAPI document published with the S3 element."""
 
 import argparse
-from pathlib import Path
+import pathlib
 
 import ruamel.yaml
 
@@ -31,7 +31,7 @@ def main() -> None:
     parser.add_argument("--openapi-version", default=openapi.OPENAPI_VERSION)
     args = parser.parse_args()
     specification = openapi.build(version=args.openapi_version)
-    output_dir = Path(args.output_dir)
+    output_dir = pathlib.Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / "openapi_user.yaml"
     dumper = ruamel.yaml.YAML()

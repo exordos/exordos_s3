@@ -11,7 +11,7 @@
 #    See the License for the specific language governing permissions and
 #    limitations under the License.
 
-from types import SimpleNamespace
+import types
 from unittest import mock
 import uuid
 
@@ -103,9 +103,9 @@ def test_credentials_are_absent_from_snapshots() -> None:
 @pytest.mark.parametrize("actor", [None, uuid.uuid4()])
 def test_audit_event_keeps_user_actor_and_resource_project(actor) -> None:
     parent = instance()
-    context = SimpleNamespace(
-        iam_context=SimpleNamespace(
-            token_info=SimpleNamespace(user_uuid=actor),
+    context = types.SimpleNamespace(
+        iam_context=types.SimpleNamespace(
+            token_info=types.SimpleNamespace(user_uuid=actor),
             introspection_info=mock.Mock(return_value={}),
         )
     )
