@@ -15,16 +15,15 @@
 #    under the License.
 
 import typing as tp
-import uuid as sys_uuid
 from unittest import mock
+import uuid as sys_uuid
 
+from gcl_sdk.infra.services import builder as sdk_infra_builder
+from gcl_sdk.paas.services import builder as sdk_paas_builder
 
 from exordos_s3.controlplane import cluster
 from exordos_s3.controlplane.dm import models as dm_models
 from exordos_s3.controlplane.infra.services import builder as infra_builder
-from gcl_sdk.infra.services import builder as sdk_infra_builder
-from gcl_sdk.paas.services import builder as sdk_paas_builder
-
 from exordos_s3.controlplane.paas.services import builder as paas_builder
 
 NODES = {

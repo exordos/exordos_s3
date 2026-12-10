@@ -22,10 +22,10 @@ import re
 import secrets
 import string
 import typing as tp
-from urllib.parse import urlsplit
+from urllib import parse
 
-from gcl_sdk.audit.dm import models as audit_sdk_models
 from gcl_sdk.agents.universal.dm import models as ua_models
+from gcl_sdk.audit.dm import models as audit_sdk_models
 from restalchemy.common import exceptions as ra_exc
 from restalchemy.dm import filters as dm_filters
 from restalchemy.dm import models
@@ -447,7 +447,7 @@ class S3ReplicationTarget(BucketChildModel):
                 details="enable source bucket versioning before adding a target"
             )
         try:
-            url = urlsplit(self.endpoint)
+            url = parse.urlsplit(self.endpoint)
             port = url.port
             if (
                 port == 0
@@ -490,7 +490,8 @@ class S3ReplicationTarget(BucketChildModel):
         for other in self.bucket.get_replication_targets(session):
             if (
                 other.uuid != self.uuid
-                and urlsplit(other.endpoint).netloc == urlsplit(self.endpoint).netloc
+                and parse.urlsplit(other.endpoint).netloc
+                == parse.urlsplit(self.endpoint).netloc
             ):
                 raise S3ValidationError(
                     details="RustFS allows one replication target per endpoint in a bucket"

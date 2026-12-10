@@ -15,7 +15,7 @@
 """Verify the offline API specification and element artifact contract."""
 
 import os
-from pathlib import Path
+import pathlib
 import sys
 from unittest import mock
 
@@ -68,7 +68,9 @@ def test_build_covers_only_s3_routes_and_preserves_field_visibility() -> None:
             assert "default" not in parameter["schema"]
 
 
-def test_main_writes_yaml_without_changing_description_text(tmp_path: Path) -> None:
+def test_main_writes_yaml_without_changing_description_text(
+    tmp_path: pathlib.Path,
+) -> None:
     spec = openapi.build()
     with (
         mock.patch.object(sys, "argv", ["openapi-spec", "-o", str(tmp_path)]),
@@ -80,7 +82,7 @@ def test_main_writes_yaml_without_changing_description_text(tmp_path: Path) -> N
 
 
 def test_s3aas_build_generates_spec_before_packaging() -> None:
-    root = Path(__file__).parents[3]
+    root = pathlib.Path(__file__).parents[3]
     config = yaml.safe_load((root / "exordos/exordos.yaml").read_text())
     element = next(
         item

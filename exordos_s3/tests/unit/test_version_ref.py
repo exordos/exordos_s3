@@ -13,13 +13,15 @@ def test_version_reference_round_trip(image):
     "ref", ["", "urn:exordos:s3::image", "urn:exordos:other:uuid:image"]
 )
 def test_rejects_invalid_version_reference(ref):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Invalid S3 version reference"):
         version_ref.parse_disk_image(ref)
 
 
 def test_version_insert_and_update_rebuild_reference():
     from unittest import mock
+
     from gcl_sdk.audit.dm import models as audit_models
+
     from exordos_s3.controlplane.dm import models
 
     version = models.S3Version(name="rustfs", image="urn:images:old")

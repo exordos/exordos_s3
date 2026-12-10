@@ -18,7 +18,7 @@
 
 import importlib.util
 import os
-from pathlib import Path
+import pathlib
 import threading
 from unittest import mock
 import uuid
@@ -29,7 +29,7 @@ import pytest
 from restalchemy.storage.sql import engines
 
 from exordos_s3.controlplane.dm import models
-from exordos_s3.tests.unit.test_models import _instance
+from exordos_s3.tests.unit import test_models
 
 
 @pytest.fixture
@@ -53,7 +53,7 @@ def database():
     try:
         with engine.session_manager() as session:
             for file in sorted(
-                Path(models.__file__)
+                pathlib.Path(models.__file__)
                 .parents[2]
                 .joinpath("migrations")
                 .glob("[0-9]*.py")
@@ -81,7 +81,7 @@ def create_bucket(engine):
     with engine.session_manager() as session:
         engine.get_session_storage().store_session(session)
         try:
-            instance = _instance()
+            instance = test_models._instance()
             instance.version.insert(session=session)
             instance.insert(session=session)
             bucket = models.S3Bucket(
@@ -230,7 +230,9 @@ def test_target_creation_uses_locked_bucket_versioning(database):
 def test_downgrade_requires_removal_of_target_rows(database):
     bucket, target = create_bucket(database)
     file = (
-        Path(models.__file__).parents[2] / "migrations" / "0002-bucket-replication.py"
+        pathlib.Path(models.__file__).parents[2]
+        / "migrations"
+        / "0002-bucket-replication.py"
     )
     spec = importlib.util.spec_from_file_location("replication_migration", file)
     module = importlib.util.module_from_spec(spec)

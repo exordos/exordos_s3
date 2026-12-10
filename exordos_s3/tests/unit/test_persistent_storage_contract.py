@@ -16,12 +16,11 @@
 
 import configparser
 import os
-from pathlib import Path
+import pathlib
 import shlex
 import subprocess
 
-
-REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[3]
 RUSTFS_DATA_PATH = "/var/lib/rustfs/data"
 
 
@@ -65,7 +64,7 @@ def test_rustfs_stuck_at_start_can_be_killed() -> None:
     assert unit["Service"].get("SendSIGKILL", "yes") != "no"
 
 
-def _sync_hosts(hosts_file: Path, hosts: str | None) -> None:
+def _sync_hosts(hosts_file: pathlib.Path, hosts: str | None) -> None:
     env = os.environ.copy()
     env["EXORDOS_S3_HOSTS_FILE"] = str(hosts_file)
     env.pop("EXORDOS_S3_HOSTS", None)
@@ -80,7 +79,7 @@ def _sync_hosts(hosts_file: Path, hosts: str | None) -> None:
     )
 
 
-def test_sync_hosts_manages_its_block_only(tmp_path: Path) -> None:
+def test_sync_hosts_manages_its_block_only(tmp_path: pathlib.Path) -> None:
     hosts_file = tmp_path / "hosts"
     hosts_file.write_text("127.0.0.1 localhost\n127.0.1.1 self\n")
 
@@ -116,7 +115,7 @@ def test_rustfs_requires_the_persistent_data_mount() -> None:
 
 
 def test_bootstrap_starts_rustfs_after_persistent_data_migration(
-    tmp_path: Path,
+    tmp_path: pathlib.Path,
 ) -> None:
     call_log = tmp_path / "calls.log"
     bootstrap_lib = tmp_path / "lib_bootstrap.sh"

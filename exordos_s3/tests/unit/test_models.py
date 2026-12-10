@@ -14,7 +14,7 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
-from contextlib import nullcontext
+import contextlib
 import typing as tp
 from unittest import mock
 import uuid as sys_uuid
@@ -195,7 +195,7 @@ class TestBucketVersioning:
         )
         bucket.versioning_enabled = enabled
         engine = mock.Mock()
-        engine.session_manager.return_value = nullcontext(mock.Mock())
+        engine.session_manager.return_value = contextlib.nullcontext(mock.Mock())
         with (
             mock.patch.object(models.S3Bucket, "_get_engine", return_value=engine),
             mock.patch.object(

@@ -21,19 +21,17 @@ Run with EXORDOS_TEST_RUSTFS_BINARY pointing to the RustFS 1.0.1 executable.
 
 import io
 import os
-from pathlib import Path
+import pathlib
 import socket
 import subprocess
 import time
 from unittest import mock
 import uuid
 
-from minio import Minio
-from minio.error import S3Error
-from minio.versioningconfig import ENABLED
-from minio.versioningconfig import SUSPENDED
-from minio.versioningconfig import VersioningConfig
-from jinja2 import Template
+import jinja2
+import minio
+from minio import error
+from minio import versioningconfig
 import pytest
 import requests
 import yaml
@@ -48,7 +46,7 @@ def wait_until(predicate, timeout=45):
         try:
             if predicate():
                 return
-        except (requests.RequestException, S3Error):
+        except (requests.RequestException, error.S3Error):
             pass
         time.sleep(0.2)
     raise AssertionError("RustFS did not converge before the deadline")
@@ -67,7 +65,7 @@ def metrics_store(tmp_path):
     with (tmp_path / "victoriametrics.log").open("wb") as log:
         process = subprocess.Popen(
             [
-                str(Path(binary).resolve()),
+                str(pathlib.Path(binary).resolve()),
                 f"-httpListenAddr=127.0.0.1:{port}",
                 f"-storageDataPath={tmp_path / 'metrics-data'}",
                 "-memory.allowedBytes=268435456",
@@ -135,7 +133,7 @@ def rustfs_pair(tmp_path, metrics_store):
             with (directory / "server.log").open("wb") as log:
                 process = subprocess.Popen(
                     [
-                        str(Path(binary).resolve()),
+                        str(pathlib.Path(binary).resolve()),
                         "server",
                         "--address",
                         f"127.0.0.1:{port}",
@@ -148,7 +146,7 @@ def rustfs_pair(tmp_path, metrics_store):
                 )
             processes.append(process)
             wait_until(
-                lambda: (
+                lambda port=port: (
                     requests.get(
                         f"http://127.0.0.1:{port}/health/ready", timeout=1
                     ).status_code
@@ -161,7 +159,7 @@ def rustfs_pair(tmp_path, metrics_store):
             client._root_password = env["RUSTFS_SECRET_KEY"]
             client._metrics_endpoint = metrics_store
             client._admin_base_url = f"http://{client._endpoint}/rustfs/admin/v3"
-            client._client = Minio(
+            client._client = minio.Minio(
                 client._endpoint,
                 access_key=client._root_user,
                 secret_key=client._root_password,
@@ -204,8 +202,12 @@ def assert_replication_dashboard_metrics(source, arn):
             for point in query("rustfs_bucket_replication_target_sent_count" + selector)
         )
     )
-    manifest = Path(__file__).parents[3] / "exordos/manifests/s3_dashboard.yaml.j2"
-    document = yaml.safe_load(Template(manifest.read_text()).render(version="test"))
+    manifest = (
+        pathlib.Path(__file__).parents[3] / "exordos/manifests/s3_dashboard.yaml.j2"
+    )
+    document = yaml.safe_load(
+        jinja2.Template(manifest.read_text()).render(version="test")
+    )
     dashboard = document["resources"]["$grafanaaas.types.grafana.dashboards"]["s3"][
         "source"
     ]["content"]
@@ -221,7 +223,7 @@ def assert_replication_dashboard_metrics(source, arn):
                     .replace("$__range", "5m")
                 )
                 try:
-                    wait_until(lambda: bool(query(expression)))
+                    wait_until(lambda expression=expression: bool(query(expression)))
                 except AssertionError as exc:
                     raise AssertionError(
                         f"Dashboard query has no data: {expression}"
@@ -240,7 +242,9 @@ def test_replication_filters_updates_and_decommission(
     source.client.make_bucket("source-bucket")
     destination.client.make_bucket("backup-bucket")
     for client, bucket in ((source, "source-bucket"), (destination, "backup-bucket")):
-        client.client.set_bucket_versioning(bucket, VersioningConfig(ENABLED))
+        client.client.set_bucket_versioning(
+            bucket, versioningconfig.VersioningConfig(versioningconfig.ENABLED)
+        )
     destination.add_user("backup-writer", "initial-backup-writer-secret")
     destination.set_user_policies("backup-writer", ["readwrite"])
     source.client.put_object(
@@ -287,7 +291,7 @@ def test_replication_filters_updates_and_decommission(
             destination.client.stat_object("backup-bucket", "keep/existing").size == 8
         )
     )
-    with pytest.raises(S3Error, match="NoSuchKey"):
+    with pytest.raises(error.S3Error, match="NoSuchKey"):
         destination.client.stat_object("backup-bucket", "skip/existing")
     version = source.client.put_object(
         "source-bucket", "keep/object", io.BytesIO(b"replicated"), 10
@@ -298,7 +302,7 @@ def test_replication_filters_updates_and_decommission(
             destination.client.stat_object("backup-bucket", "keep/object").size == 10
         )
     )
-    with pytest.raises(S3Error, match="NoSuchKey"):
+    with pytest.raises(error.S3Error, match="NoSuchKey"):
         destination.client.stat_object("backup-bucket", "skip/object")
     source.client.remove_object("source-bucket", "keep/object")
     if replicate_delete_markers:
@@ -310,12 +314,12 @@ def test_replication_filters_updates_and_decommission(
                 )
             )
         )
-        with pytest.raises(S3Error, match="NoSuchKey"):
+        with pytest.raises(error.S3Error, match="NoSuchKey"):
             destination.client.stat_object("backup-bucket", "keep/object")
     else:
         assert destination.client.stat_object("backup-bucket", "keep/object").size == 10
     source.client.remove_object("source-bucket", "keep/object", version_id=version)
-    with pytest.raises(S3Error, match="NoSuchKey|NoSuchVersion"):
+    with pytest.raises(error.S3Error, match="NoSuchKey|NoSuchVersion"):
         source.client.stat_object("source-bucket", "keep/object", version_id=version)
     # The receiver rejects the old secret before source credentials are rotated.
     destination.add_user("backup-writer", "rotated-backup-writer-secret")
@@ -358,7 +362,7 @@ def test_replication_filters_updates_and_decommission(
     assert manager.apply(desired, credentials, {"source-bucket"})
     assert manager.matches(desired)
     source.client.put_object("source-bucket", "keep/paused", io.BytesIO(b"paused"), 6)
-    with pytest.raises(S3Error, match="NoSuchKey"):
+    with pytest.raises(error.S3Error, match="NoSuchKey"):
         destination.client.stat_object("backup-bucket", "keep/paused")
     with mock.patch.object(driver, "AdminClient"):
         node = driver.S3Instance(uuid=uuid.uuid4(), name="node")
@@ -374,7 +378,10 @@ def test_replication_filters_updates_and_decommission(
         ),
     ):
         node.dump_to_dp()
-    assert source.client.get_bucket_versioning("source-bucket").status == SUSPENDED
+    assert (
+        source.client.get_bucket_versioning("source-bucket").status
+        == versioningconfig.SUSPENDED
+    )
     assert manager.matches({})
     assert not manager._targets("source-bucket")
     response = destination.client.get_object(

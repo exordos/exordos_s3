@@ -5,9 +5,9 @@
 
 import importlib.util
 import os
-from pathlib import Path
-import uuid
+import pathlib
 from unittest import mock
+import uuid
 
 import gcl_sdk
 import psycopg
@@ -16,9 +16,9 @@ import pytest
 
 from exordos_s3 import version_ref
 from exordos_s3.controlplane.dm import models
-from exordos_s3.controlplane.infra.services.builder import CoreInfraBuilder
+from exordos_s3.controlplane.infra.services import builder
 from exordos_s3.tests.integration import test_replication_database
-from exordos_s3.tests.unit.test_models import _instance
+from exordos_s3.tests.unit import test_models
 
 database = test_replication_database.database
 
@@ -38,7 +38,10 @@ def test_version_ref_migration_backfill_and_downgrade(image):
             )
             migration = None
             for path in sorted(
-                Path(__file__).parents[2].joinpath("migrations").glob("[0-9]*.py")
+                pathlib.Path(__file__)
+                .parents[2]
+                .joinpath("migrations")
+                .glob("[0-9]*.py")
             ):
                 spec = importlib.util.spec_from_file_location(path.stem, path)
                 module = importlib.util.module_from_spec(spec)
@@ -92,7 +95,7 @@ def test_startup_repairs_downgraded_writes_without_changing_instances(database, 
     with database.session_manager() as session:
         # Real audit writes are part of the repair transaction.
         for name in ("0007-init-audit-events-4f3a2b.py", "0008-audit-actor-a83d71.py"):
-            path = Path(gcl_sdk.__file__).parent / "migrations" / name
+            path = pathlib.Path(gcl_sdk.__file__).parent / "migrations" / name
             spec = importlib.util.spec_from_file_location(name, path)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
@@ -102,7 +105,7 @@ def test_startup_repairs_downgraded_writes_without_changing_instances(database, 
         correct = models.S3Version(name="correct", image=image)
         for version in (stale, missing, correct):
             version.insert(session=session)
-        instance = _instance(version=stale)
+        instance = test_models._instance(version=stale)
         instance.insert(session=session)
         # Reproduce an old package writing after 0003 has already been applied.
         session.execute(
@@ -120,9 +123,9 @@ def test_startup_repairs_downgraded_writes_without_changing_instances(database, 
             "SELECT count(*) AS n FROM gcl_sdk_audit_events"
         ).fetchone()["n"]
 
-    service = object.__new__(CoreInfraBuilder)
+    service = object.__new__(builder.CoreInfraBuilder)
     # Only registration needs Core; run the real startup repair and ORM writes.
-    with mock.patch.object(CoreInfraBuilder, "register_ua_service"):
+    with mock.patch.object(builder.CoreInfraBuilder, "register_ua_service"):
         service._setup()
         with database.session_manager() as session:
             versions = models.S3Version.objects.get_all(session=session)

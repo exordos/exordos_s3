@@ -14,12 +14,12 @@
 
 import os
 
-from exordos_metapaas.registry import PaaSDefinition
+from exordos_metapaas import registry
 
 from exordos_s3.controlplane.api import routes
 
 
-class S3Definition(PaaSDefinition):
+class S3Definition(registry.PaaSDefinition):
     """S3aaS as a metapaas plugin: control-plane API, dataplane (rustfs) and
     all the runtime wiring (builders, core-agent models, IAM perms) declared
     through the registry contract so the metapaas runtime hosts it generically.
@@ -35,22 +35,20 @@ class S3Definition(PaaSDefinition):
         return os.path.join(os.path.dirname(__file__), "migrations")
 
     def get_builders(self, core_username, core_password, core_api_base_url, project_id):
-        from exordos_s3.controlplane.infra.dm.models import (
-            S3Instance as InfraS3Instance,
-        )
-        from exordos_s3.controlplane.infra.services.builder import CoreInfraBuilder
-        from exordos_s3.controlplane.paas.dm.models import S3Instance as PaaSS3Instance
-        from exordos_s3.controlplane.paas.services.builder import S3InstanceBuilder
+        from exordos_s3.controlplane.infra.dm import models
+        from exordos_s3.controlplane.infra.services import builder
+        from exordos_s3.controlplane.paas.dm import models as dm_models
+        from exordos_s3.controlplane.paas.services import builder as services_builder
 
         return [
-            CoreInfraBuilder(
+            builder.CoreInfraBuilder(
                 core_username=core_username,
                 core_password=core_password,
                 core_api_base_url=core_api_base_url,
                 project_id=project_id,
-                instance_model=InfraS3Instance,
+                instance_model=models.S3Instance,
             ),
-            S3InstanceBuilder(instance_model=PaaSS3Instance),
+            services_builder.S3InstanceBuilder(instance_model=dm_models.S3Instance),
         ]
 
     def get_agent_models(self):
