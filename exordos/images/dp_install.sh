@@ -60,7 +60,8 @@ RUSTFS_PKG_URLS=(
 
 TMP_DIR=$(mktemp -d)
 for url in "${RUSTFS_PKG_URLS[@]}"; do
-    if curl -fL --retry 3 -o "$TMP_DIR/rustfs.zip" "$url" &&
+    if curl -fL --connect-timeout 15 --max-time 300 --retry 3 --retry-max-time 180 \
+        -o "$TMP_DIR/rustfs.zip" "$url" &&
         echo "$RUSTFS_SHA256  $TMP_DIR/rustfs.zip" | sha256sum -c -; then
         break
     fi
