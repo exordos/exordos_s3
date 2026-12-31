@@ -48,6 +48,7 @@ class S3InstanceNode(
     # Reported by the node, never sent to it: whether its RustFS serves
     # requests. Not a target field, so it only changes the full hash.
     ready = properties.property(ra_types.Boolean(), default=False)
+    tls_cert_pem = properties.property(ra_types.String(max_length=8192), default="")
 
     @classmethod
     def get_resource_kind(cls) -> str:

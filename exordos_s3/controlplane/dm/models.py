@@ -186,6 +186,8 @@ class S3Instance(
     # Ordinals are assigned once and name the RustFS endpoints, so they must
     # not follow the order of the node set.
     members = properties.property(types.Dict(), default=dict)
+    tls_enabled = properties.property(types.Boolean(), default=False)
+    tls_cert_pem = properties.property(types.String(max_length=8192), default="")
     root_secret = properties.property(
         types.String(min_length=1, max_length=256),
         default=lambda: "".join(
@@ -210,6 +212,8 @@ class S3Instance(
                 )
             return
 
+        if self.tls_enabled:
+            raise S3ValidationError(details="TLS requires a single-node instance")
         if not DISTRIBUTED_MIN_NODES <= self.nodes_number <= DISTRIBUTED_MAX_NODES:
             raise S3ValidationError(
                 details=(
@@ -250,6 +254,8 @@ class S3Instance(
         )
 
     def _validate_update(self, session=None):
+        if self.properties["tls_enabled"].is_dirty() and not self.tls_enabled:
+            raise S3ValidationError(details="TLS cannot be disabled on an instance")
         disk_size = self.properties["disk_size"]
         if disk_size.is_dirty() and disk_size.old_value > self.disk_size:
             raise S3ValidationError(details="disk_size shrink is not supported yet")

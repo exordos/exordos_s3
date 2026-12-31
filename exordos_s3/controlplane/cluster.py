@@ -77,6 +77,26 @@ def readiness(members: dict[str, dict]) -> list[bool] | None:
     return [bool(r.value.get("ready")) for r in resources]
 
 
+def tls_status(nodeset_status: str, nodes: dict[str, dict]) -> tuple[str, str]:
+    """Only publish trust for the current single node after its TLS probe."""
+    pending = pc.InstanceStatus.IN_PROGRESS.value
+    try:
+        status = pc.InstanceStatus(nodeset_status).value
+    except ValueError:
+        return pending, ""
+    if status != pc.InstanceStatus.ACTIVE.value:
+        return status, ""
+    if len(nodes) != 1:
+        return pending, ""
+    agent = agent_uuid_by_node(sys_uuid.UUID(next(iter(nodes))))
+    actual = ua_models.Resource.objects.get_one_or_none(
+        filters={"uuid": dm_filters.EQ(agent), "kind": dm_filters.EQ(NODE_KIND)}
+    )
+    if actual and actual.value.get("ready") and actual.value.get("tls_cert_pem"):
+        return status, actual.value["tls_cert_pem"]
+    return pending, ""
+
+
 def cluster_status(
     nodes_number: int,
     ready_flags: tp.Collection[bool] | None,

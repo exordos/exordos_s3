@@ -768,6 +768,7 @@ dependencies = [
     { name = "oslo-config" },
     { name = "requests" },
     { name = "restalchemy" },
+    { name = "urllib3" },
 ]
 
 [package.optional-dependencies]
@@ -819,6 +820,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'ruff'" },
     { name = "tox", marker = "extra == 'dev'", specifier = ">=4.0.0" },
     { name = "tox-uv", marker = "extra == 'dev'" },
+    { name = "urllib3", specifier = ">=2.0.0,<3.0.0" },
 ]
 provides-extras = ["dev", "test", "ruff", "mypy"]
 

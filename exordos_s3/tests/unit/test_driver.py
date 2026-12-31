@@ -250,7 +250,9 @@ class TestReconciler:
         instance.mc.list_buckets.return_value = {}
 
         with mock.patch.object(
-            instance, "_fill_ready", side_effect=lambda: setattr(instance, "ready", True)
+            instance,
+            "_fill_ready",
+            side_effect=lambda: setattr(instance, "ready", True),
         ):
             instance.dump_to_dp()
 
@@ -262,9 +264,41 @@ class TestReconciler:
         assert "reconciler" in instance.get_meta_fields()
 
 
+@pytest.mark.parametrize("tls", [False, True])
+def test_local_transport(tls: bool) -> None:
+    config = {"RUSTFS_ADDRESS": "0.0.0.0:9000", "RUSTFS_SECRET_KEY": "fixture"}
+    if tls:
+        config["RUSTFS_TLS_PATH"] = "/etc/rustfs/tls"
+    client = _admin_client()
+    with (
+        mock.patch.object(client, "_parse_env_file", return_value=config),
+        mock.patch.object(driver.minio, "Minio") as sdk,
+    ):
+        client.__init__()
+    assert sdk.call_args.kwargs["secure"] is tls
+    expected = "/etc/rustfs/tls/rustfs_cert.pem" if tls else True
+    if tls:
+        pool = sdk.call_args.kwargs["http_client"]
+        assert pool.connection_pool_kw["ca_certs"] == expected
+        assert pool.connection_pool_kw["cert_reqs"] == "CERT_REQUIRED"
+    base = "https://127.0.0.1:9000" if tls else "http://0.0.0.0:9000"
+    with mock.patch.object(driver.requests, "request") as send:
+        client._admin_request("GET", "/info")
+        assert send.call_args.args[1] == base + "/rustfs/admin/v3/info"
+        assert send.call_args.kwargs.get("verify", True) == expected
+    with mock.patch.object(driver, "AdminClient", return_value=client):
+        instance = driver.S3Instance(uuid=uuid.uuid4(), name="s3")
+    with mock.patch.object(driver.requests, "get") as get:
+        instance._fill_ready()
+        scheme = "https" if tls else "http"
+        assert get.call_args.args[0] == f"{scheme}://127.0.0.1:9000/health/ready"
+        assert get.call_args.kwargs.get("verify", True) == expected
+
+
 class TestReadiness:
     def _instance(self, **kwargs: tp.Any) -> driver.S3Instance:
-        with mock.patch.object(driver, "AdminClient"):
+        with mock.patch.object(driver, "AdminClient") as admin:
+            admin.return_value.tls_cert = None
             return driver.S3Instance(uuid=uuid.uuid4(), name="s3", **kwargs)
 
     @pytest.mark.parametrize(("status_code", "expected"), [(200, True), (503, False)])
@@ -278,11 +312,16 @@ class TestReadiness:
         with mock.patch.object(driver.requests, "get", return_value=response) as get:
             instance._fill_ready()
 
-        get.assert_called_once_with(driver.constants.RUSTFS_READY_URL, timeout=5)
+        get.assert_called_once_with(
+            driver.constants.RUSTFS_READY_URL,
+            timeout=5,
+            verify=True,
+            allow_redirects=False,
+        )
         assert instance.ready is expected
 
     def test_a_node_that_does_not_answer_is_not_ready(self) -> None:
-        instance = self._instance(ready=True)
+        instance = self._instance(ready=True, tls_cert_pem="old leaf")
 
         with mock.patch.object(
             driver.requests, "get", side_effect=requests.ConnectionError("refused")
@@ -290,11 +329,13 @@ class TestReadiness:
             instance._fill_ready()
 
         assert instance.ready is False
+        assert instance.tls_cert_pem == ""
 
 
 class TestReadinessOnApply:
     def _instance(self, **kwargs: tp.Any) -> driver.S3Instance:
-        with mock.patch.object(driver, "AdminClient"):
+        with mock.patch.object(driver, "AdminClient") as admin:
+            admin.return_value.tls_cert = None
             return driver.S3Instance(uuid=uuid.uuid4(), name="s3", **kwargs)
 
     def _ready_response(self) -> requests.Response:

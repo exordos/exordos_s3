@@ -19,7 +19,7 @@ import pytest
 
 
 def _service() -> configparser.SectionProxy:
-    unit = configparser.ConfigParser(interpolation=None)
+    unit = configparser.ConfigParser(interpolation=None, strict=False)
     unit.optionxform = str
     unit.read(
         pathlib.Path(__file__).resolve().parents[3]

@@ -89,6 +89,13 @@ def _render(*args: tp.Any) -> str:
 
 
 class TestRenderRustfsEnv:
+    def test_tls_uses_the_instance_identity(self) -> None:
+        env = infra_builder.render_rustfs_env(
+            "fixture", INSTANCE_UUID, PROJECT_ID, tls_enabled=True
+        )
+        assert "RUSTFS_TLS_PATH=/persist/rustfs-tls\n" in env
+        assert f"EXORDOS_S3_TLS_NAME=rustfs-{INSTANCE_UUID}.internal\n" in env
+
     def test_single_node_env(self) -> None:
         # Every change of it restarts RustFS on every node of the instance
         assert _render() == (
@@ -338,6 +345,7 @@ class TestBuildersAgree:
     def _instance(self, status: str, members: dict) -> mock.Mock:
         instance = mock.Mock()
         instance.version_ref = ""
+        instance.tls_enabled = False
         instance.uuid = sys_uuid.uuid4()
         instance.name = "s3"
         instance.status = status
@@ -377,6 +385,37 @@ class TestBuildersAgree:
                 )
                 seen.append(instance.status)
         return seen
+
+    def test_tls_certificate_follows_the_ready_node(self):
+        instance = self._instance("ACTIVE", {})
+        instance.is_distributed.return_value = False
+        instance.nodes_number = 1
+        instance.tls_enabled = True
+        nodes = dict(list(NODES.items())[:1])
+        instance.get_actual_nodeset.return_value = self._nodeset("ACTIVE", nodes)
+        builder = paas_builder.S3InstanceBuilder()
+        manager = mock.Mock()
+        report = {"ready": True, "tls_cert_pem": "public leaf"}
+        manager.get_one_or_none.return_value = mock.Mock(value=report)
+        with mock.patch.object(cluster.ua_models.Resource, "objects", manager):
+            (node,) = builder.create_paas_objects(instance)
+            assert "tls_cert_pem" not in node.get_resource_target_fields()
+            assert instance.tls_cert_pem == "public leaf"
+            report["ready"] = False
+            builder.create_paas_objects(instance)
+            assert instance.tls_cert_pem == ""
+            assert instance.status == "IN_PROGRESS"
+            report["ready"] = True
+            builder.create_paas_objects(instance)
+            assert instance.status == "ACTIVE"
+            report.pop("tls_cert_pem")
+            infra = sdk_infra_builder.InfraCollection(
+                infra_objects=(
+                    (self._nodeset("ACTIVE", {}), instance.get_actual_nodeset()),
+                )
+            )
+            self._infra_builder().actualize_infra(instance, infra)
+            assert instance.status == "IN_PROGRESS" and not instance.tls_cert_pem
 
     def test_waits_for_every_node_before_freezing(self) -> None:
         nodes = dict(list(NODES.items())[:3])
@@ -426,7 +465,9 @@ class TestBuildersAgree:
         assert instance.ipsv4 == ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4"]
         assert len(objects) == 5
 
-    def test_instance_update_uses_current_version_image_and_keeps_data_disk(self) -> None:
+    def test_instance_update_uses_current_version_image_and_keeps_data_disk(
+        self,
+    ) -> None:
         instance = self._instance("ACTIVE", MEMBERS)
         instance.version_ref = "urn:exordos:s3:version:urn-image"
         target = self._nodeset("ACTIVE", {})

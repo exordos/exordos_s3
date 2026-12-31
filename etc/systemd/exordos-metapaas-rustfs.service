@@ -12,6 +12,7 @@ NotifyAccess=main
 EnvironmentFile=/etc/exordos_metapaas/rustfs.env
 # Distributed endpoints are host names; they resolve through /etc/hosts
 ExecStartPre=+/usr/local/bin/exordos-s3-sync-hosts
+ExecStartPre=+/usr/local/bin/exordos-s3-ensure-tls
 ExecStart=/usr/bin/rustfs server ${RUSTFS_VOLUMES}
 ExecReload=/bin/kill -s SIGHUP $MAINPID
 Restart=always

@@ -33,7 +33,7 @@ SYSTEMD_SERVICE_DIR=/etc/systemd/system/
 sudo apt update
 sudo apt dist-upgrade -y
 sudo apt install -y \
-    libev-dev unzip
+    libev-dev unzip openssl
 
 # Install rustfs binary. The version is pinned and checked: a "latest" archive
 # silently moves (or silently doesn't), and both architectures must run the
@@ -88,6 +88,7 @@ sudo cp "$GC_PATH/etc/exordos_metapaas/logging.yaml" $GC_CFG_DIR/
 sudo cp "$GC_PATH/exordos/images/dp_bootstrap.sh" $BOOTSTRAP_PATH/0100-metapaas-s3-dp-bootstrap.sh
 sudo chmod +x $BOOTSTRAP_PATH/0100-metapaas-s3-dp-bootstrap.sh
 sudo install -m 0755 "$GC_PATH/exordos/images/sync_hosts.sh" /usr/local/bin/exordos-s3-sync-hosts
+sudo install -m 0755 "$GC_PATH/exordos/images/ensure_tls.sh" /usr/local/bin/exordos-s3-ensure-tls
 
 cd "$GC_PATH"
 uv sync

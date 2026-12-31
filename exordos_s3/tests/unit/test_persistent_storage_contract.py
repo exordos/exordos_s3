@@ -25,7 +25,7 @@ RUSTFS_DATA_PATH = "/var/lib/rustfs/data"
 
 
 def _unit(name: str) -> configparser.ConfigParser:
-    parser = configparser.ConfigParser(interpolation=None)
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
     parser.optionxform = str
     parser.read(REPOSITORY_ROOT / "etc/systemd" / name)
     return parser
@@ -34,27 +34,28 @@ def _unit(name: str) -> configparser.ConfigParser:
 def test_image_install_enables_but_does_not_start_dataplane_agent() -> None:
     commands = [
         shlex.split(line.removeprefix("sudo "))
-        for line in (
-            REPOSITORY_ROOT / "exordos/images/dp_install.sh"
-        ).read_text().splitlines()
+        for line in (REPOSITORY_ROOT / "exordos/images/dp_install.sh")
+        .read_text()
+        .splitlines()
         if line.startswith("sudo systemctl")
     ]
     agent_commands = [
-        command
-        for command in commands
-        if "exordos-metapaas-s3-agent" in command
+        command for command in commands if "exordos-metapaas-s3-agent" in command
     ]
 
-    assert agent_commands == [
-        ["systemctl", "enable", "exordos-metapaas-s3-agent"]
-    ]
+    assert agent_commands == [["systemctl", "enable", "exordos-metapaas-s3-agent"]]
 
 
 def test_rustfs_syncs_cluster_hosts_before_start() -> None:
     unit = _unit("exordos-metapaas-rustfs.service")
     install = (REPOSITORY_ROOT / "exordos/images/dp_install.sh").read_text()
 
-    assert unit["Service"]["ExecStartPre"] == "+/usr/local/bin/exordos-s3-sync-hosts"
+    commands = (
+        REPOSITORY_ROOT / "etc/systemd/exordos-metapaas-rustfs.service"
+    ).read_text()
+    assert "ExecStartPre=+/usr/local/bin/exordos-s3-sync-hosts" in commands.splitlines()
+    assert unit["Service"]["ExecStartPre"] == "+/usr/local/bin/exordos-s3-ensure-tls"
+    assert "/usr/local/bin/exordos-s3-ensure-tls" in install
     assert "/usr/local/bin/exordos-s3-sync-hosts" in install
 
 
@@ -62,6 +63,25 @@ def test_rustfs_stuck_at_start_can_be_killed() -> None:
     unit = _unit("exordos-metapaas-rustfs.service")
 
     assert unit["Service"].get("SendSIGKILL", "yes") != "no"
+
+
+def test_tls_leaf_is_persistent_and_incomplete_pairs_fail(tmp_path: pathlib.Path):
+    script = REPOSITORY_ROOT / "exordos/images/ensure_tls.sh"
+    tls = tmp_path / "tls"
+    env = {
+        "PATH": os.environ["PATH"],
+        "RUSTFS_TLS_PATH": str(tls),
+        "EXORDOS_S3_TLS_NAME": "rustfs-11111111-1111-1111-1111-111111111111.internal",
+    }
+    subprocess.run(["bash", script], env=env, check=True, capture_output=True)
+    leaf = (tls / "rustfs_cert.pem").read_bytes()
+    key = tls / "rustfs_key.pem"
+    assert key.stat().st_mode & 0o077 == 0
+    subprocess.run(["bash", script], env=env, check=True, capture_output=True)
+    assert (tls / "rustfs_cert.pem").read_bytes() == leaf
+    key.unlink()
+    assert subprocess.run(["bash", script], env=env, capture_output=True).returncode
+    assert (tls / "rustfs_cert.pem").read_bytes() == leaf
 
 
 def _sync_hosts(hosts_file: pathlib.Path, hosts: str | None) -> None:
@@ -134,10 +154,7 @@ persist_migrate_complete() { record persist_migrate_complete; }
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     sudo = fake_bin / "sudo"
-    sudo.write_text(
-        "#!/usr/bin/env bash\n"
-        "printf 'sudo %s\\n' \"$*\" >> \"$CALL_LOG\"\n"
-    )
+    sudo.write_text('#!/usr/bin/env bash\nprintf \'sudo %s\\n\' "$*" >> "$CALL_LOG"\n')
     sudo.chmod(0o755)
 
     env = os.environ.copy()

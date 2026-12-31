@@ -20,6 +20,8 @@ import hashlib
 import json
 import logging
 import os
+import pathlib
+import ssl
 import time
 import typing as tp
 import urllib.parse
@@ -38,6 +40,7 @@ import requests
 from restalchemy.common import singletons
 from restalchemy.dm import properties
 from restalchemy.dm import types as ra_types
+import urllib3
 
 from exordos_s3 import constants
 from exordos_s3.dataplane import replication
@@ -120,15 +123,24 @@ class AdminClient(singletons.InheritSingleton):
     which is delivered by the infra Config resource.
     """
 
+    tls_cert: str | None = None
+
     def __init__(self):
         self._load_config()
+        pool = None
+        if self.tls_cert:
+            pool = urllib3.PoolManager(
+                ca_certs=self.tls_cert, cert_reqs="CERT_REQUIRED", timeout=30
+            )
         self._client = minio.Minio(
             self._endpoint,
             access_key=self._root_user,
             secret_key=self._root_password,
-            secure=False,
+            secure=bool(self.tls_cert),
+            http_client=pool,
         )
-        self._admin_base_url = f"http://{self._endpoint}/rustfs/admin/v3"
+        scheme = "https" if self.tls_cert else "http"
+        self._admin_base_url = f"{scheme}://{self._endpoint}/rustfs/admin/v3"
 
     @staticmethod
     def _parse_env_file(path):
@@ -147,6 +159,12 @@ class AdminClient(singletons.InheritSingleton):
         self._root_user = env.get("RUSTFS_ACCESS_KEY", "admin")
         self._root_password = env["RUSTFS_SECRET_KEY"]
         self._endpoint = env.get("RUSTFS_ADDRESS", "127.0.0.1:9000")
+        self.tls_cert = None
+        if path := env.get("RUSTFS_TLS_PATH"):
+            self.tls_cert = os.path.join(path, "rustfs_cert.pem")
+            # The bind wildcard is not a server identity. Use the loopback SAN.
+            if self._endpoint.startswith("0.0.0.0:"):
+                self._endpoint = self._endpoint.replace("0.0.0.0:", "127.0.0.1:", 1)
 
     @property
     def client(self) -> minio.Minio:
@@ -208,6 +226,8 @@ class AdminClient(singletons.InheritSingleton):
             url_str,
             data=body_bytes if body_bytes else None,
             headers=headers,
+            verify=self.tls_cert or True,
+            allow_redirects=False,
             timeout=30,
         )
         resp.raise_for_status()
@@ -593,6 +613,7 @@ class S3Instance(meta.MetaDataPlaneModel):
     # Read from the local RustFS, never sent by the control plane: a cluster
     # node answers 503 until it has found its peers and loaded IAM.
     ready = properties.property(ra_types.Boolean(), default=False)
+    tls_cert_pem = properties.property(ra_types.String(max_length=8192), default="")
 
     # The flag is not on the data plane, so it has to survive in the meta file
     _meta_fields: tp.ClassVar[set[str]] = {"uuid", "name", "reconciler", "replication"}
@@ -857,10 +878,22 @@ class S3Instance(meta.MetaDataPlaneModel):
             self._replication_error()
 
     def _fill_ready(self) -> None:
+        self.tls_cert_pem = ""
         try:
-            resp = requests.get(constants.RUSTFS_READY_URL, timeout=5)
+            url = constants.RUSTFS_READY_URL
+            if self.mc.tls_cert:
+                url = url.replace("http://", "https://", 1)
+            resp = requests.get(
+                url, timeout=5, verify=self.mc.tls_cert or True, allow_redirects=False
+            )
             self.ready = resp.status_code == 200
-        except requests.RequestException:
+            if self.ready and self.mc.tls_cert:
+                # Export one public leaf, never the key or unrelated PEM blocks.
+                pem = pathlib.Path(self.mc.tls_cert).read_text(encoding="ascii")
+                self.tls_cert_pem = ssl.DER_cert_to_PEM_cert(
+                    ssl.PEM_cert_to_DER_cert(pem)
+                )
+        except (OSError, ValueError):
             LOG.debug("RustFS is not answering its readiness probe", exc_info=True)
             self.ready = False
 

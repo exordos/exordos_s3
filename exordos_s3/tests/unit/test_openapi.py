@@ -38,6 +38,11 @@ def test_build_covers_only_s3_routes_and_preserves_field_visibility() -> None:
     assert any(path.endswith("/keys/") for path in spec["paths"])
     schemas = spec["components"]["schemas"]
     assert "S3Instance_Get" in schemas
+    assert "tls_enabled" in schemas["S3Instance_Get"]["properties"]
+    assert "tls_cert_pem" in schemas["S3Instance_Get"]["properties"]
+    for action in ("Create", "Update"):
+        fields = schemas[f"S3Instance_{action}"].get("properties", {})
+        assert "tls_cert_pem" not in fields or fields["tls_cert_pem"]["readOnly"]
     assert "S3AccessKey_Get" in schemas
     for name, schema in schemas.items():
         if name.startswith("S3Instance_") and "properties" in schema:

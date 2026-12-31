@@ -230,6 +230,11 @@ class S3InstanceBuilder(PaaSBuilder):
             )
             return []
 
+        if instance.tls_enabled:
+            instance.status, instance.tls_cert_pem = cluster.tls_status(
+                nodeset.status, nodeset.nodes
+            )
+
         nodes_by_idx = list(nodeset.nodes.keys())
         if not nodes_by_idx:
             return []

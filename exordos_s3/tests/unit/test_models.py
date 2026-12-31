@@ -46,6 +46,12 @@ def _distributed(**kwargs: tp.Any) -> models.S3Instance:
 
 
 class TestInstanceKind:
+    def test_tls_is_opt_in_for_single_node(self) -> None:
+        assert not _instance().tls_enabled
+        _instance(tls_enabled=True)._validate_kind()
+        with pytest.raises(models.S3ValidationError, match="TLS"):
+            _distributed(tls_enabled=True)._validate_kind()
+
     def test_single_node_requires_one_node(self) -> None:
         with pytest.raises(models.S3ValidationError, match="nodes_number=1"):
             _instance(nodes_number=2)._validate_kind()
@@ -78,6 +84,15 @@ class TestInstanceKind:
 
 
 class TestInstanceUpdate:
+    def test_tls_only_changes_in_one_direction(self) -> None:
+        instance = _instance(tls_enabled=True)
+        instance.tls_enabled = False
+        with pytest.raises(models.S3ValidationError, match="TLS"):
+            instance._validate_update()
+        instance = _instance()
+        instance.tls_enabled = True
+        instance._validate_update()
+
     @pytest.mark.parametrize(
         ("field", "value"),
         [

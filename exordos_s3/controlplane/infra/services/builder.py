@@ -104,6 +104,7 @@ def render_rustfs_env(
     project_id: sys_uuid.UUID,
     members: dict[str, dict] | None = None,
     parity: int | None = None,
+    tls_enabled: bool = False,
 ) -> str:
     """Render rustfs.env, the same for every node of an instance.
 
@@ -129,6 +130,13 @@ def render_rustfs_env(
             f"exordos_s3_instance={instance_uuid},exordos_project={project_id}"
         ),
     }
+    if tls_enabled:
+        if members:
+            raise ValueError("TLS requires a single-node instance")
+        return RUSTFS_CONF_TEMPLATE.format(volumes=c.RUSTFS_DATA_DIR, **fields) + (
+            "RUSTFS_TLS_PATH=/persist/rustfs-tls\n"
+            f"EXORDOS_S3_TLS_NAME=rustfs-{instance_uuid}.internal\n"
+        )
     if not members:
         return RUSTFS_CONF_TEMPLATE.format(volumes=c.RUSTFS_DATA_DIR, **fields)
 
@@ -301,6 +309,7 @@ class CoreInfraBuilder(builder.CoreInfraBuilder):
             instance.project_id,
             members,
             instance.parity,
+            tls_enabled=instance.tls_enabled,
         )
 
         # Recreate configs for each node
@@ -322,6 +331,10 @@ class CoreInfraBuilder(builder.CoreInfraBuilder):
             )
             if status is not None:
                 instance.status = status
+        elif instance.tls_enabled:
+            instance.status, instance.tls_cert_pem = cluster.tls_status(
+                nodeset_actual.status, nodeset_actual.nodes
+            )
         else:
             try:
                 instance.status = sdk_c.InstanceStatus(nodeset_actual.status).value

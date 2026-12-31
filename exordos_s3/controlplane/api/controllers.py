@@ -70,6 +70,7 @@ class S3InstanceController(
                     constants.CREATE: field_p.Permissions.RW,
                 },
                 "members": {constants.ALL: field_p.Permissions.HIDDEN},
+                "tls_cert_pem": {constants.ALL: field_p.Permissions.RO},
                 "root_secret": {constants.ALL: field_p.Permissions.HIDDEN},
             },
         ),

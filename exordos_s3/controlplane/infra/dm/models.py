@@ -45,21 +45,22 @@ class S3Instance(models.S3Instance, ua_models.InstanceWithDerivativesMixin):
 
         Refer to the Resource model for more details about target fields.
         """
-        return frozenset(
-            (
-                "uuid",
-                "name",
-                "cpu",
-                "ram",
-                "disk_size",
-                "nodes_number",
-                "kind",
-                "parity",
-                "version",
-                "version_ref",
-                "project_id",
-            )
-        )
+        fields = {
+            "uuid",
+            "name",
+            "cpu",
+            "ram",
+            "disk_size",
+            "nodes_number",
+            "kind",
+            "parity",
+            "version",
+            "version_ref",
+            "project_id",
+        }
+        if self.tls_enabled:
+            fields.add("tls_enabled")
+        return frozenset(fields)
 
     # Use `restart`, not `try-reload-or-restart`: at first boot the rustfs unit
     # is inactive (its ConditionPathExists=/etc/.../rustfs.env is unmet until the
@@ -86,7 +87,14 @@ class S3Instance(models.S3Instance, ua_models.InstanceWithDerivativesMixin):
             owner="root",
             group="root",
             mode="0640",
-            on_change=self.OnReloadFunc,
+            on_change=(
+                sdk_models.OnChangeShell(
+                    command="systemctl restart exordos-metapaas-rustfs && "
+                    "systemctl try-restart exordos-metapaas-s3-agent"
+                )
+                if self.tls_enabled
+                else self.OnReloadFunc
+            ),
         )
 
         return config
